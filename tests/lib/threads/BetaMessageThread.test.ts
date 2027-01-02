@@ -1641,6 +1641,41 @@ describe('BetaMessageThread', () => {
     expect(api.betas()[1]).toEqual([THREADS_BETA]);
   });
 
+  test('a fork taken during the first send keeps create-only fields but not turn overrides', async () => {
+    api.queue(message('msg_a'), message('msg_b'));
+    const thread = makeThread(api, { system: 'Default', max_tokens: 1024 });
+
+    const first = thread.send(user('Hello'), { system: 'Initial', tools: [NOOP_TOOL], max_tokens: 12 });
+    const fork = thread.fork();
+    expect(fork.params).toEqual(thread.params);
+    await first;
+    await fork.send(user('Fork'));
+
+    expect(api.requests[1]).toMatchObject({ method: 'POST', path: '/v1/messages' });
+    expect(api.betas()[1]).toEqual([THREADS_BETA]);
+    expect(api.bodies()[1]).toMatchObject({
+      thread: CREATE,
+      messages: [user('Hello'), user('Fork')],
+      system: 'Initial',
+      tools: [NOOP_TOOL],
+      max_tokens: 1024,
+    });
+  });
+
+  test('a fork uses updates made while the first turn is in flight', async () => {
+    api.queue(message('msg_a'));
+    const thread = makeThread(api);
+
+    const first = thread.send(user('Hello'), { system: 'Initial', tools: [NOOP_TOOL] });
+    thread.update({ system: 'Updated' });
+    const fork = thread.fork();
+    expect(fork.params).toEqual(thread.params);
+    await first;
+
+    expect(fork.params).toMatchObject({ system: 'Updated', tools: [NOOP_TOOL] });
+    expect(fork.messages).toEqual([user('Hello')]);
+  });
+
   test('fork and original continue independently', async () => {
     api.queue(message('msg_a'), message('msg_b'), message('msg_c'));
     const thread = makeThread(api);

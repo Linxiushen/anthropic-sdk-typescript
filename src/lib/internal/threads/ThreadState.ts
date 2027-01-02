@@ -172,8 +172,12 @@ export class ThreadState {
    * object on each access. While a turn that creates the thread is in flight, it shows that turn's create-only fields.
    */
   get params(): BetaMessageThreadFields & { messages: BetaMessageParam[] } {
+    return { ...this.#currentFields, messages: this.messages };
+  }
+
+  get #currentFields(): BetaMessageThreadFields {
     const ownCreateOnly = this.#anchor.type === 'create' ? this.#turn?.ownCreateOnly : undefined;
-    return { ...this.#fields, ...ownCreateOnly, messages: this.messages };
+    return ownCreateOnly ? { ...this.#fields, ...ownCreateOnly } : this.#fields;
   }
 
   /** Stage messages for the next turn, skipping the reply just recorded and deferring while a turn is in flight. */
@@ -235,7 +239,7 @@ export class ThreadState {
    * A copy with the same history and options that continues from no stored reply and has no turn in flight. Its request
    * fields are the same too, unless `fields` takes their place.
    */
-  fork(fields: BetaMessageThreadFields = this.#fields): ThreadState {
+  fork(fields: BetaMessageThreadFields = this.#currentFields): ThreadState {
     const fork = new ThreadState({
       params: { ...fields, unsupportedRequestBehavior: this.unsupportedRequestBehavior },
       options: this.options,
